@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Neón FX Laboratórium</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #0a0a14;
+    --fg: #e8e8f0;
+    --muted: #8888a0;
+    --border: rgba(255,255,255,0.1);
+    --panel: rgba(0,0,0,0.4);
+    --pink: oklch(0.7 0.3 320);
+    --cyan: oklch(0.75 0.25 200);
+  }
+  body {
+    background: var(--bg); color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    min-height: 100vh; overflow-x: hidden; position: relative;
+  }
+  .grid-bg {
+    position: fixed; inset: 0; pointer-events: none; opacity: 0.15; z-index: 0;
+    background-image:
+      linear-gradient(oklch(0.7 0.2 320) 1px, transparent 1px),
+      linear-gradient(90deg, oklch(0.7 0.2 200) 1px, transparent 1px);
+    background-size: 48px 48px;
+    -webkit-mask-image: radial-gradient(ellipse at center, black 30%, transparent 75%);
+            mask-image: radial-gradient(ellipse at center, black 30%, transparent 75%);
+  }
+  .glow1, .glow2 { position: fixed; border-radius: 50%; filter: blur(80px); opacity: 0.3; pointer-events: none; z-index: 0;}
+  .glow1 { top: -160px; left: -160px; width: 500px; height: 500px; background: var(--pink); }
+  .glow2 { bottom: -160px; right: -160px; width: 600px; height: 600px; background: var(--cyan); }
+  .container { position: relative; max-width: 1280px; margin: 0 auto; padding: 32px 24px; z-index: 1; }
+  header { text-align: center; margin-bottom: 24px; }
+  h1 {
+    font-size: clamp(2.5rem, 6vw, 4rem); font-weight: 900; letter-spacing: -0.02em;
+    background: linear-gradient(90deg, oklch(0.85 0.25 320), oklch(0.85 0.2 200));
+    -webkit-background-clip: text; background-clip: text;
+    -webkit-text-fill-color: transparent; color: transparent;
+    filter: drop-shadow(0 0 20px oklch(0.7 0.3 320 / 0.5));
+  }
+  .subtitle { margin-top: 12px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.3em; color: var(--muted); }
+  .back-btn {
+    position: fixed; top: 16px; left: 16px; z-index: 100;
+    padding: 8px 14px; border-radius: 10px; background: rgba(0,0,0,0.6);
+    backdrop-filter: blur(12px); border: 1px solid rgba(255,255,255,0.15);
+    color: var(--fg); text-decoration: none; font-size: 12px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: 0.1em; transition: all 0.2s;
+  }
+  .back-btn:hover { background: oklch(0.7 0.3 320 / 0.2); border-color: var(--pink); box-shadow: 0 0 20px oklch(0.7 0.3 320 / 0.4); }
+  .info-btn { margin-top: 12px; padding: 6px 14px; border-radius: 999px; background: transparent;
+    border: 1px solid rgba(255,255,255,0.15); color: var(--fg); font-size: 11px;
+    text-transform: uppercase; letter-spacing: 0.1em; cursor: pointer; transition: all 0.2s; }
+  .info-btn:hover { background: rgba(255,255,255,0.1); }
+  .info-panel { display: none; max-width: 640px; margin: 16px auto 0; padding: 20px; text-align: left;
+    border-radius: 12px; border: 1px solid var(--border); background: var(--panel); backdrop-filter: blur(20px); font-size: 12px; }
+  .info-panel.show { display: block; }
+  .info-panel h3 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 6px; }
+  .info-panel h3.cyan { color: oklch(0.85 0.25 200); }
+  .info-panel h3.pink { color: oklch(0.85 0.25 320); }
+  .info-panel p, .info-panel li { color: var(--muted); margin-bottom: 4px; }
+  .info-panel ul { padding-left: 18px; margin-top: 4px; }
+  .info-panel section { margin-bottom: 14px; }
+  kbd { padding: 2px 6px; border-radius: 4px; background: rgba(255,255,255,0.1); font-family: monospace; font-size: 11px; }
+  .presets-bar { margin-bottom: 24px; padding: 16px; border-radius: 16px; border: 1px solid var(--border);
+    background: var(--panel); backdrop-filter: blur(20px); }
+  .presets-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+  .presets-head span { font-size: 11px; text-transform: uppercase; letter-spacing: 0.25em; color: var(--muted); }
+  .preset-list { display: flex; flex-wrap: wrap; gap: 8px; }
+  .preset {
+    padding: 6px 12px; border-radius: 8px; font-size: 11px; font-weight: 600;
+    border: 1px solid rgba(255,255,255,0.15); background: transparent; color: var(--fg);
+    cursor: pointer; transition: all 0.15s;
+  }
+  .preset:hover:not(:disabled) { border-color: var(--cyan); background: rgba(255,255,255,0.05); }
+  .preset:disabled { opacity: 0.4; cursor: not-allowed; }
+  .layout { display: grid; grid-template-columns: 1fr 340px; gap: 24px; }
+  @media (max-width: 980px) { .layout { grid-template-columns: 1fr; } }
+  .canvas-wrap, .controls {
+    border-radius: 16px; border: 1px solid var(--border);
+    background: var(--panel); backdrop-filter: blur(20px); padding: 16px;
+  }
+  .canvas-wrap { box-shadow: 0 0 60px oklch(0.7 0.3 320 / 0.15), inset 0 0 1px oklch(0.85 0.25 200); }
+  .controls { padding: 20px; box-shadow: 0 0 60px oklch(0.75 0.25 200 / 0.12); max-height: 80vh; overflow-y: auto; }
+  .dropzone {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    min-height: 480px; border-radius: 12px; border: 2px dashed rgba(255,255,255,0.15);
+    cursor: pointer; transition: all 0.2s; padding: 20px; text-align: center;
+  }
+  .dropzone:hover, .dropzone.drag { border-color: oklch(0.8 0.25 320); background: oklch(0.7 0.3 320 / 0.1); }
+  .dropzone .ico { font-size: 70px; margin-bottom: 16px; filter: drop-shadow(0 0 20px oklch(0.8 0.25 200)); animation: pulse 2s infinite; }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }
+  .dropzone p { font-size: 18px; font-weight: 600; }
+  .dropzone .small { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .dropzone .tip { font-size: 11px; color: var(--muted); margin-top: 16px; max-width: 380px; }
+  canvas { display: block; width: 100%; height: auto; border-radius: 12px; background: #000; }
+  .canvas-inner { position: relative; border-radius: 12px; overflow: hidden; background: #000; }
+  .compare-overlay { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+  .compare-overlay img { display: block; }
+  .compare-line { position: absolute; top: 0; bottom: 0; width: 2px; background: oklch(0.9 0.25 200);
+    box-shadow: 0 0 12px oklch(0.85 0.25 200); pointer-events: none; }
+  .compare-slider { position: absolute; left: 16%; right: 16%; bottom: 16px; width: 68%; }
+  .img-info { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 11px;
+    text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); font-family: monospace; }
+  .row { display: flex; gap: 8px; margin-bottom: 12px; }
+  .btn {
+    flex: 1; padding: 8px 12px; border-radius: 8px; font-size: 11px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: 0.1em; cursor: pointer; transition: all 0.15s;
+    border: 1px solid rgba(255,255,255,0.15); background: transparent; color: var(--fg);
+  }
+  .btn:hover:not(:disabled) { background: rgba(255,255,255,0.1); }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn-primary { border: none; background: linear-gradient(90deg, oklch(0.7 0.3 320), oklch(0.7 0.25 280));
+    box-shadow: 0 0 20px oklch(0.7 0.3 320 / 0.5); }
+  .btn-cyan { border: none; background: linear-gradient(90deg, oklch(0.75 0.25 200), oklch(0.7 0.25 180));
+    box-shadow: 0 0 20px oklch(0.75 0.25 200 / 0.5); width: 100%; }
+  .btn-danger { border-color: oklch(0.7 0.25 20 / 0.5); color: oklch(0.85 0.2 20); width: 100%; }
+  .btn-danger:hover:not(:disabled) { background: oklch(0.7 0.25 20 / 0.15); }
+  .btn-block { width: 100%; }
+  .btn.active { border-color: oklch(0.8 0.25 200); background: oklch(0.7 0.25 200 / 0.2); }
+  label.btn { display: inline-block; text-align: center; }
+  label.btn input { display: none; }
+  .slider-row { margin-bottom: 12px; }
+  .slider-head { display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 4px; }
+  .slider-head .label { text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); }
+  .slider-head .val { font-family: monospace; color: oklch(0.85 0.25 200); }
+  input[type="range"] { width: 100%; accent-color: oklch(0.8 0.25 320); }
+  input[type="range"]:disabled { opacity: 0.4; }
+  .divider { padding-top: 12px; border-top: 1px solid var(--border); margin-top: 12px; }
+  footer { margin-top: 32px; text-align: center; font-size: 11px; text-transform: uppercase;
+    letter-spacing: 0.25em; color: var(--muted); }
+  footer .v { font-size: 10px; opacity: 0.7; margin-top: 6px; }
+  .randomize { padding: 4px 12px; border-radius: 8px; font-size: 11px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: 0.1em; cursor: pointer; border: none; color: var(--fg);
+    background: linear-gradient(90deg, oklch(0.7 0.3 320), oklch(0.7 0.25 200)); }
+  .randomize:disabled { opacity: 0.4; cursor: not-allowed; }
+  .quality-row { margin-top: 8px; }
+</style>
+</head>
+<body>
+  <a href="/" class="back-btn" id="backBtn">← Späť na portál</a>
+  <div class="grid-bg"></div>
+  <div class="glow1"></div>
+  <div class="glow2"></div>
+
+  <div class="container">
+    <header>
+      <h1>NEÓN FX LAB</h1>
+      <p class="subtitle">Obrazové efekty v reálnom čase · 14 efektov · 10 presetov</p>
+      <button class="info-btn" id="infoToggle">Zobraziť info & klávesové skratky</button>
+      <div class="info-panel" id="infoPanel">
+        <section>
+          <h3 class="cyan">O aplikácii</h3>
+          <p>Neón FX Lab je editor obrazu pracujúci 100% v prehliadači cez Canvas API. Žiadne dáta neopúšťajú tvoj počítač.</p>
+        </section>
+        <section>
+          <h3 class="pink">Klávesové skratky</h3>
+          <ul>
+            <li><kbd>Ctrl/⌘ + Z</kbd> — späť</li>
+            <li><kbd>Ctrl/⌘ + Y</kbd> — opakovať</li>
+            <li><kbd>Medzerník</kbd> — porovnať pred / po</li>
+          </ul>
+        </section>
+        <section>
+          <h3 class="cyan">Tipy</h3>
+          <ul>
+            <li>Skús preset a potom dolaď posuvníky.</li>
+            <li>Tlačidlo „Náhoda" vytvorí nečakanú kombináciu.</li>
+            <li>Pre ostré pixel-art použite Pixelácia + nulové rozostrenie.</li>
+          </ul>
+        </section>
+      </div>
+    </header>
+
+    <div class="presets-bar">
+      <div class="presets-head">
+        <span>Presety</span>
+        <button class="randomize" id="randomBtn" disabled>🎲 Náhoda</button>
+      </div>
+      <div class="preset-list" id="presetList"></div>
+    </div>
+
+    <div class="layout">
+      <div class="canvas-wrap">
+        <label class="dropzone" id="dropzone">
+          <div class="ico">⚡</div>
+          <p>Pretiahni obrázok sem alebo klikni na nahranie</p>
+          <p class="small">JPG · PNG · WebP · GIF</p>
+          <p class="tip">Spracovanie prebieha lokálne v prehliadači. Tvoje obrázky sa nikam neodosielajú.</p>
+          <input type="file" accept="image/*" id="fileInput" hidden />
+        </label>
+        <div id="canvasArea" style="display:none">
+          <div class="canvas-inner" id="canvasInner">
+            <canvas id="canvas"></canvas>
+            <div class="compare-overlay" id="compareOverlay" style="display:none; width:50%">
+              <img id="compareImg" alt="originál" />
+            </div>
+            <div class="compare-line" id="compareLine" style="display:none; left:50%"></div>
+            <input type="range" min="0" max="100" value="50" class="compare-slider" id="compareSlider" style="display:none" />
+          </div>
+          <div class="img-info" id="imgInfo"></div>
+        </div>
+      </div>
+
+      <div class="controls">
+        <div class="row">
+          <label class="btn btn-primary" style="cursor:pointer">
+            Nahrať
+            <input type="file" accept="image/*" id="fileInput2" />
+          </label>
+          <button class="btn" id="resetBtn" disabled>Vynulovať</button>
+        </div>
+        <div class="row">
+          <button class="btn" id="undoBtn" disabled title="Ctrl+Z">↶ Späť</button>
+          <button class="btn" id="redoBtn" disabled title="Ctrl+Y">Vpred ↷</button>
+        </div>
+        <div id="sliders"></div>
+        <div class="divider">
+          <div class="row">
+            <button class="btn fmt-btn active" data-fmt="png" disabled>PNG</button>
+            <button class="btn fmt-btn" data-fmt="jpeg" disabled>JPEG</button>
+            <button class="btn fmt-btn" data-fmt="webp" disabled>WEBP</button>
+          </div>
+          <div class="quality-row" id="qualityRow" style="display:none">
+            <div class="slider-head">
+              <span class="label">Kvalita</span>
+              <span class="val" id="qualityVal">92%</span>
+            </div>
+            <input type="range" min="10" max="100" value="92" id="quality" />
+          </div>
+          <button class="btn btn-block" id="compareBtn" disabled style="margin-top:8px">Zobraziť Pred / Po</button>
+          <button class="btn btn-block" id="copyBtn" disabled style="margin-top:8px">📋 Kopírovať do schránky</button>
+          <button class="btn btn-danger" id="removeBtn" disabled style="margin-top:8px">Odstrániť obrázok</button>
+          <button class="btn btn-cyan" id="downloadBtn" disabled style="margin-top:8px">Stiahnuť .PNG</button>
+        </div>
+      </div>
+    </div>
+
+    <footer>
+      <div>Canvas API · Čisté pixely · 100% lokálne spracovanie</div>
+      <div class="v">v2.0 · 14 efektov · 10 presetov · undo/redo · 3 formáty exportu</div>
+    </footer>
+  </div>
+
+<script>
+const DEFAULT_EFFECTS = {
+  brightness: 100, contrast: 100, saturation: 100, hueRotate: 0,
+  blur: 0, pixelate: 0, glitch: 0, rgbShift: 0, neon: 0,
+  scanlines: 0, vignette: 0, noise: 0, invert: 0, sepia: 0,
+};
+const SLIDERS = [
+  { key: "brightness", label: "Jas", min: 0, max: 200, unit: "%" },
+  { key: "contrast", label: "Kontrast", min: 0, max: 200, unit: "%" },
+  { key: "saturation", label: "Sýtosť", min: 0, max: 200, unit: "%" },
+  { key: "hueRotate", label: "Posun farby", min: 0, max: 360, unit: "°" },
+  { key: "blur", label: "Rozostrenie", min: 0, max: 20, unit: "px" },
+  { key: "pixelate", label: "Pixelácia", min: 0, max: 95, unit: "%" },
+  { key: "glitch", label: "Glitch", min: 0, max: 60, unit: "" },
+  { key: "rgbShift", label: "RGB posun", min: 0, max: 40, unit: "" },
+  { key: "neon", label: "Neónová hrana", min: 0, max: 100, unit: "" },
+  { key: "scanlines", label: "Skenovacie čiary", min: 0, max: 100, unit: "" },
+  { key: "vignette", label: "Vinetácia", min: 0, max: 100, unit: "" },
+  { key: "noise", label: "Šum", min: 0, max: 100, unit: "" },
+  { key: "sepia", label: "Sépia", min: 0, max: 100, unit: "" },
+  { key: "invert", label: "Inverzia", min: 0, max: 100, unit: "" },
+];
+const PRESETS = [
+  { name: "Cyberpunk", emoji: "🌆", effects: { contrast: 130, saturation: 150, rgbShift: 8, neon: 50, scanlines: 30, hueRotate: 320 } },
+  { name: "Vaporwave", emoji: "🌴", effects: { saturation: 140, hueRotate: 280, rgbShift: 6, vignette: 30, scanlines: 20 } },
+  { name: "Glitch", emoji: "⚡", effects: { glitch: 35, rgbShift: 14, contrast: 120, noise: 25 } },
+  { name: "Retro CRT", emoji: "📺", effects: { scanlines: 60, vignette: 50, contrast: 115, noise: 15, blur: 1 } },
+  { name: "Matrix", emoji: "💚", effects: { hueRotate: 100, saturation: 200, contrast: 140, neon: 30, scanlines: 25 } },
+  { name: "Noir", emoji: "🎬", effects: { saturation: 0, contrast: 140, vignette: 60, noise: 10 } },
+  { name: "Sépia", emoji: "📜", effects: { sepia: 100, contrast: 110, vignette: 40, noise: 8 } },
+  { name: "Sen", emoji: "💭", effects: { blur: 3, brightness: 115, saturation: 130, vignette: 25 } },
+  { name: "Pixel Art", emoji: "👾", effects: { pixelate: 60, saturation: 140, contrast: 120 } },
+  { name: "Inverz", emoji: "🔮", effects: { invert: 100, hueRotate: 180, saturation: 130 } },
+];
+
+let effects = { ...DEFAULT_EFFECTS };
+let history = [], future = [];
+let workCanvas = null, hasImage = false;
+let imgInfoData = null;
+let exportFormat = "png", jpegQuality = 92;
+let showCompare = false;
+
+const $ = (s) => document.querySelector(s);
+const canvas = $("#canvas");
+const ctx = canvas.getContext("2d");
+const slidersDiv = $("#sliders");
+const presetList = $("#presetList");
+
+function pushHistory(next) {
+  history.push({ ...effects });
+  if (history.length > 30) history.shift();
+  future = [];
+  effects = next;
+  updateUI();
+  render();
+}
+
+function updateUI() {
+  SLIDERS.forEach((s) => {
+    const el = document.getElementById("s_" + s.key);
+    if (el) {
+      el.value = effects[s.key];
+      document.getElementById("v_" + s.key).textContent = effects[s.key] + s.unit;
+    }
+  });
+  $("#undoBtn").disabled = history.length === 0;
+  $("#redoBtn").disabled = future.length === 0;
+}
+
+function buildSliders() {
+  slidersDiv.innerHTML = SLIDERS.map((s) => `
+    <div class="slider-row">
+      <div class="slider-head">
+        <span class="label">${s.label}</span>
+        <span class="val" id="v_${s.key}">${effects[s.key]}${s.unit}</span>
+      </div>
+      <input type="range" min="${s.min}" max="${s.max}" value="${effects[s.key]}" id="s_${s.key}" disabled />
+    </div>
+  `).join("");
+  SLIDERS.forEach((s) => {
+    document.getElementById("s_" + s.key).addEventListener("input", (e) => {
+      pushHistory({ ...effects, [s.key]: Number(e.target.value) });
+    });
+  });
+}
+
+function buildPresets() {
+  presetList.innerHTML = PRESETS.map((p, i) => `
+    <button class="preset" data-i="${i}" disabled>${p.emoji} ${p.name}</button>
+  `).join("");
+  presetList.querySelectorAll(".preset").forEach((b) => {
+    b.addEventListener("click", () => {
+      const p = PRESETS[+b.dataset.i];
+      pushHistory({ ...DEFAULT_EFFECTS, ...p.effects });
+    });
+  });
+}
+
+function setEnabled(en) {
+  ["resetBtn","compareBtn","copyBtn","removeBtn","downloadBtn","randomBtn"].forEach(id => $("#"+id).disabled = !en);
+  document.querySelectorAll(".fmt-btn").forEach(b => b.disabled = !en);
+  document.querySelectorAll(".preset").forEach(b => b.disabled = !en);
+  SLIDERS.forEach(s => document.getElementById("s_" + s.key).disabled = !en);
+}
+
+function formatBytes(b) {
+  if (b < 1024) return b + " B";
+  if (b < 1024 * 1024) return (b/1024).toFixed(1) + " KB";
+  return (b/(1024*1024)).toFixed(2) + " MB";
+}
+
+function loadImage(file) {
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.onload = () => {
+    const w = document.createElement("canvas");
+    const maxW = 1100;
+    const scale = Math.min(1, maxW / img.width);
+    w.width = Math.round(img.width * scale);
+    w.height = Math.round(img.height * scale);
+    w.getContext("2d").drawImage(img, 0, 0, w.width, w.height);
+    workCanvas = w;
+    imgInfoData = { name: file.name, w: img.width, h: img.height, size: formatBytes(file.size) };
+    hasImage = true;
+    history = []; future = [];
+    effects = { ...DEFAULT_EFFECTS };
+    $("#dropzone").style.display = "none";
+    $("#canvasArea").style.display = "block";
+    setEnabled(true);
+    updateUI();
+    render();
+    URL.revokeObjectURL(url);
+  };
+  img.src = url;
+}
+
+function render() {
+  if (!workCanvas) return;
+  const t0 = performance.now();
+  const w = workCanvas.width, h = workCanvas.height;
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+
+  const tmp = document.createElement("canvas");
+  tmp.width = w; tmp.height = h;
+  const tctx = tmp.getContext("2d");
+  tctx.filter = `brightness(${effects.brightness}%) contrast(${effects.contrast}%) saturate(${effects.saturation}%) hue-rotate(${effects.hueRotate}deg) blur(${effects.blur}px) invert(${effects.invert}%) sepia(${effects.sepia}%)`;
+  if (effects.pixelate > 0) {
+    const sc = Math.max(0.01, 1 - effects.pixelate / 100);
+    const sw = Math.max(1, Math.floor(w * sc)), sh = Math.max(1, Math.floor(h * sc));
+    tctx.imageSmoothingEnabled = false;
+    const small = document.createElement("canvas");
+    small.width = sw; small.height = sh;
+    small.getContext("2d").drawImage(workCanvas, 0, 0, sw, sh);
+    tctx.drawImage(small, 0, 0, w, h);
+  } else {
+    tctx.drawImage(workCanvas, 0, 0);
+  }
+
+  ctx.clearRect(0, 0, w, h);
+  ctx.globalCompositeOperation = "source-over";
+
+  if (effects.rgbShift > 0) {
+    ctx.globalCompositeOperation = "lighter";
+    const drawCh = (color, dx) => {
+      const ch = document.createElement("canvas");
+      ch.width = w; ch.height = h;
+      const cctx = ch.getContext("2d");
+      cctx.drawImage(tmp, 0, 0);
+      const id = cctx.getImageData(0, 0, w, h);
+      const d = id.data;
+      for (let i = 0; i < d.length; i += 4) {
+        if (color !== "r") d[i] = 0;
+        if (color !== "g") d[i+1] = 0;
+        if (color !== "b") d[i+2] = 0;
+      }
+      cctx.putImageData(id, 0, 0);
+      ctx.drawImage(ch, dx, 0);
+    };
+    drawCh("r", effects.rgbShift);
+    drawCh("g", 0);
+    drawCh("b", -effects.rgbShift);
+    ctx.globalCompositeOperation = "source-over";
+  } else {
+    ctx.drawImage(tmp, 0, 0);
+  }
+
+  if (effects.glitch > 0) {
+    const slices = Math.floor(effects.glitch / 4) + 2;
+    for (let i = 0; i < slices; i++) {
+      const sy = Math.random() * h;
+      const sh2 = Math.random() * (effects.glitch / 2) + 4;
+      const dx = (Math.random() - 0.5) * effects.glitch * 2;
+      ctx.drawImage(tmp, 0, sy, w, sh2, dx, sy, w, sh2);
+    }
+  }
+
+  if (effects.neon > 0) {
+    const edge = document.createElement("canvas");
+    edge.width = w; edge.height = h;
+    const ectx = edge.getContext("2d");
+    ectx.drawImage(tmp, 0, 0);
+    const src = ectx.getImageData(0, 0, w, h);
+    const out = ectx.createImageData(w, h);
+    const s = src.data, o = out.data;
+    const gray = (i) => 0.299*s[i] + 0.587*s[i+1] + 0.114*s[i+2];
+    for (let y = 1; y < h - 1; y++) {
+      for (let x = 1; x < w - 1; x++) {
+        const i = (y*w + x) * 4;
+        const gx = -gray(i-4-w*4) - 2*gray(i-4) - gray(i-4+w*4) + gray(i+4-w*4) + 2*gray(i+4) + gray(i+4+w*4);
+        const gy = -gray(i-4-w*4) - 2*gray(i-w*4) - gray(i+4-w*4) + gray(i-4+w*4) + 2*gray(i+w*4) + gray(i+4+w*4);
+        const m = Math.min(255, Math.hypot(gx, gy));
+        const t = m > 40 ? 255 : 0;
+        o[i] = t; o[i+1] = (t*0.4)|0; o[i+2] = t; o[i+3] = t;
+      }
+    }
+    ectx.putImageData(out, 0, 0);
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = effects.neon / 100;
+    ctx.filter = `blur(${2 + effects.neon/20}px)`;
+    ctx.drawImage(edge, 0, 0);
+    ctx.filter = "none";
+    ctx.drawImage(edge, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = "source-over";
+  }
+
+  if (effects.scanlines > 0) {
+    ctx.globalCompositeOperation = "multiply";
+    ctx.globalAlpha = effects.scanlines / 100;
+    ctx.fillStyle = "#000";
+    for (let y = 0; y < h; y += 3) ctx.fillRect(0, y, w, 1);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = "source-over";
+  }
+
+  if (effects.noise > 0) {
+    const id = ctx.getImageData(0, 0, w, h);
+    const d = id.data, amt = effects.noise * 2.5;
+    for (let i = 0; i < d.length; i += 4) {
+      const n = (Math.random() - 0.5) * amt;
+      d[i] = Math.max(0, Math.min(255, d[i] + n));
+      d[i+1] = Math.max(0, Math.min(255, d[i+1] + n));
+      d[i+2] = Math.max(0, Math.min(255, d[i+2] + n));
+    }
+    ctx.putImageData(id, 0, 0);
+  }
+
+  if (effects.vignette > 0) {
+    const grd = ctx.createRadialGradient(w/2, h/2, Math.min(w,h)*0.3, w/2, h/2, Math.max(w,h)*0.75);
+    grd.addColorStop(0, "rgba(0,0,0,0)");
+    grd.addColorStop(1, `rgba(0,0,0,${effects.vignette/100})`);
+    ctx.fillStyle = grd;
+    ctx.fillRect(0, 0, w, h);
+  }
+
+  const dt = Math.round(performance.now() - t0);
+  if (imgInfoData) {
+    $("#imgInfo").innerHTML = `
+      <span>📁 ${imgInfoData.name}</span>
+      <span>📐 ${imgInfoData.w}×${imgInfoData.h}</span>
+      <span>💾 ${imgInfoData.size}</span>
+      <span>⚡ ${dt}ms</span>
+      <span>↩ ${history.length} krokov</span>`;
+  }
+  if (showCompare) updateCompareImg();
+}
+
+function updateCompareImg() {
+  if (!workCanvas) return;
+  const img = $("#compareImg");
+  img.src = workCanvas.toDataURL();
+  img.style.width = canvas.offsetWidth + "px";
+  img.style.height = canvas.offsetHeight + "px";
+}
+
+// Init
+buildSliders(); buildPresets(); updateUI();
+
+// File handlers
+[$("#fileInput"), $("#fileInput2")].forEach(el => {
+  el.addEventListener("change", (e) => { const f = e.target.files[0]; if (f) loadImage(f); });
+});
+const dz = $("#dropzone");
+dz.addEventListener("dragover", (e) => { e.preventDefault(); dz.classList.add("drag"); });
+dz.addEventListener("dragleave", () => dz.classList.remove("drag"));
+dz.addEventListener("drop", (e) => {
+  e.preventDefault(); dz.classList.remove("drag");
+  const f = e.dataTransfer.files[0];
+  if (f && f.type.startsWith("image/")) loadImage(f);
+});
+
+// Buttons
+$("#resetBtn").addEventListener("click", () => pushHistory({ ...DEFAULT_EFFECTS }));
+$("#undoBtn").addEventListener("click", () => {
+  if (!history.length) return;
+  future.unshift({ ...effects });
+  effects = history.pop();
+  updateUI(); render();
+});
+$("#redoBtn").addEventListener("click", () => {
+  if (!future.length) return;
+  history.push({ ...effects });
+  effects = future.shift();
+  updateUI(); render();
+});
+$("#randomBtn").addEventListener("click", () => {
+  const r = (a, b) => Math.round(a + Math.random() * (b - a));
+  pushHistory({
+    brightness: r(80,130), contrast: r(90,160), saturation: r(70,180),
+    hueRotate: r(0,360), blur: r(0,3), pixelate: Math.random() > 0.7 ? r(0,50) : 0,
+    glitch: r(0,30), rgbShift: r(0,15), neon: Math.random() > 0.5 ? r(0,60) : 0,
+    scanlines: r(0,40), vignette: r(0,50), noise: r(0,25), invert: 0, sepia: 0,
+  });
+});
+$("#removeBtn").addEventListener("click", () => {
+  workCanvas = null; hasImage = false; imgInfoData = null;
+  history = []; future = []; effects = { ...DEFAULT_EFFECTS };
+  $("#dropzone").style.display = "flex";
+  $("#canvasArea").style.display = "none";
+  setEnabled(false); updateUI();
+});
+$("#compareBtn").addEventListener("click", () => {
+  showCompare = !showCompare;
+  $("#compareOverlay").style.display = showCompare ? "block" : "none";
+  $("#compareLine").style.display = showCompare ? "block" : "none";
+  $("#compareSlider").style.display = showCompare ? "block" : "none";
+  $("#compareBtn").textContent = (showCompare ? "Skryť" : "Zobraziť") + " Pred / Po";
+  if (showCompare) updateCompareImg();
+});
+$("#compareSlider").addEventListener("input", (e) => {
+  const v = e.target.value;
+  $("#compareOverlay").style.width = v + "%";
+  $("#compareLine").style.left = v + "%";
+});
+$("#copyBtn").addEventListener("click", async () => {
+  try {
+    canvas.toBlob(async (blob) => {
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+    }, "image/png");
+  } catch (e) { console.error(e); }
+});
+$("#downloadBtn").addEventListener("click", () => {
+  const a = document.createElement("a");
+  const mime = exportFormat === "png" ? "image/png" : exportFormat === "jpeg" ? "image/jpeg" : "image/webp";
+  a.download = "neon-edit." + exportFormat;
+  a.href = exportFormat === "png" ? canvas.toDataURL(mime) : canvas.toDataURL(mime, jpegQuality / 100);
+  a.click();
+});
+document.querySelectorAll(".fmt-btn").forEach(b => {
+  b.addEventListener("click", () => {
+    document.querySelectorAll(".fmt-btn").forEach(x => x.classList.remove("active"));
+    b.classList.add("active");
+    exportFormat = b.dataset.fmt;
+    $("#qualityRow").style.display = exportFormat === "png" ? "none" : "block";
+    $("#downloadBtn").textContent = "Stiahnuť ." + exportFormat.toUpperCase();
+  });
+});
+$("#quality").addEventListener("input", (e) => {
+  jpegQuality = +e.target.value;
+  $("#qualityVal").textContent = jpegQuality + "%";
+});
+$("#infoToggle").addEventListener("click", () => {
+  const p = $("#infoPanel");
+  const open = p.classList.toggle("show");
+  $("#infoToggle").textContent = (open ? "Skryť" : "Zobraziť") + " info & klávesové skratky";
+});
+window.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key === "z" && !e.shiftKey) { e.preventDefault(); $("#undoBtn").click(); }
+  else if ((e.ctrlKey || e.metaKey) && (e.key === "y" || (e.shiftKey && e.key === "Z"))) { e.preventDefault(); $("#redoBtn").click(); }
+  else if (e.key === " " && hasImage && document.activeElement.tagName !== "INPUT") { e.preventDefault(); $("#compareBtn").click(); }
+});
+</script>
+</body>
+</html>
